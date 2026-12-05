@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# apparmor-only-mine — keep ONLY your own AppArmor profiles active.
+# Every packaged profile in /etc/apparmor.d gets a link in /etc/apparmor.d/disable/,
+# so apparmor.service won't load it. Your own profiles are the ones whose file
+# name starts with PREFIX (default "mine."); they always stay active.
+# Run by the pacman hook apparmor-only-mine.hook whenever a package adds or
+# updates profiles, so updates can't switch packaged profiles back on.
+# License: GPL-3.0-or-later. https://github.com/onlybacon/app-armor-select-packages
+# Settings: /etc/apparmor-only-mine.conf (optional), e.g.  PREFIX="mine."
+set -euo pipefail
+PREFIX="mine."
+D=/etc/apparmor.d
+# shellcheck source=/dev/null
+[[ -r /etc/apparmor-only-mine.conf ]] && . /etc/apparmor-only-mine.conf
+[[ -n $PREFIX ]] || { echo "apparmor-only-mine: PREFIX must not be empty" >&2; exit 1; }
+mkdir -p "$D/disable"
+n=0
+for f in "$D"/*; do
+  [[ -f $f ]] || continue                 # skip folders (abstractions, tunables, local, ...)
+  b=$(basename "$f")
+  [[ $b == "$PREFIX"* ]] && continue      # your profiles stay active
+  [[ -e $D/disable/$b || -L $D/disable/$b ]] && continue
+  ln -s "../$b" "$D/disable/$b"
+  n=$((n+1))
+done
+find "$D/disable" -xtype l -delete        # drop links to profiles that no longer exist
+# a profile of yours that was disabled earlier gets switched back on
+for l in "$D/disable/$PREFIX"*; do [[ -L $l ]] && rm -f "$l"; done
+echo "apparmor-only-mine: disabled $n packaged profile(s); active: $(cd "$D" && ls -p | grep -v / | awk -v p="$PREFIX" 'index($0, p) == 1' | tr '\n' ' ')"

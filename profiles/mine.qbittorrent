@@ -1,0 +1,87 @@
+# /etc/apparmor.d/mine.qbittorrent — confine qBittorrent (example profile)
+# Starts in COMPLAIN mode: nothing is blocked, anything outside these rules is
+# only logged ("apparmor=ALLOWED" in /var/log/audit/audit.log). After a week of
+# normal use, review the log, then switch to enforce:  sudo aa-enforce mine.qbittorrent
+# Own tweaks go in /etc/apparmor.d/local/mine.qbittorrent (kept across edits).
+abi <abi/4.0>,
+include <tunables/global>
+
+# EDIT THIS: the folder(s) qBittorrent saves downloads to (save path, categories,
+# incomplete folder, .torrent export folder). Several are separated by spaces;
+# put a path containing spaces in double quotes.
+@{TORRENT_DIRS}=/srv/torrents
+
+profile mine.qbittorrent /usr/bin/qbittorrent flags=(complain) {
+  include <abstractions/base>
+  include <abstractions/nameservice>
+  include <abstractions/ssl_certs>
+  include <abstractions/openssl>
+  include <abstractions/fonts>
+  include <abstractions/X>
+  include <abstractions/wayland>
+  include <abstractions/freedesktop.org>
+  include <abstractions/dbus-session-strict>
+  include <abstractions/mesa>
+  include <abstractions/dri-enumerate>
+  include <abstractions/user-tmp>
+
+  # --- network: internet + reading interface info (needed to bind to a VPN interface)
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+  network netlink raw,
+  network netlink dgram,
+
+  # --- the program, Qt and system files (read only)
+  /usr/bin/qbittorrent mr,
+  /usr/lib/** mr,
+  /usr/share/** r,
+  /etc/ r,
+  /etc/** r,
+  @{PROC}/@{pid}/** r,
+  @{PROC}/sys/** r,
+  @{sys}/class/net/ r,
+  @{sys}/devices/** r,
+  owner /dev/shm/* rwk,
+
+  # --- qBittorrent's own settings, resume data, logs and cache
+  owner @{HOME}/.config/qBittorrent/ rw,
+  owner @{HOME}/.config/qBittorrent/** rwkl,
+  owner @{HOME}/.local/share/qBittorrent/ rw,
+  owner @{HOME}/.local/share/qBittorrent/** rwkl,
+  owner @{HOME}/.cache/qBittorrent/ rw,
+  owner @{HOME}/.cache/qBittorrent/** rwkl,
+  owner @{HOME}/.config/QtProject.conf r,
+  owner @{HOME}/.config/kdeglobals r,
+  owner @{HOME}/.config/gtk-{3,4}.0/** r,
+  owner @{HOME}/.local/share/icons/** r,
+  owner @{HOME}/.icons/** r,
+  owner @{HOME}/.local/share/mime/** r,
+
+  # --- downloads (set @{TORRENT_DIRS} at the top)
+  @{TORRENT_DIRS}/ r,
+  @{TORRENT_DIRS}/** rwkl,
+
+  # --- opening .torrent files you downloaded (read only)
+  owner @{HOME}/Downloads/ r,
+  owner @{HOME}/Downloads/*.torrent r,
+
+  # --- file dialogs may list folder names in home (names only, not contents)
+  owner @{HOME}/ r,
+  owner @{HOME}/*/ r,
+
+  # --- never, even if exploited
+  deny @{HOME}/.ssh/** rwklx,
+  deny @{HOME}/.gnupg/** rwklx,
+  deny @{HOME}/.local/bin/** wlx,
+  deny @{HOME}/.config/autostart/** wl,
+  deny @{HOME}/.config/systemd/** wl,
+  deny @{HOME}/.bashrc wl,
+  deny @{HOME}/.profile wl,
+  deny @{HOME}/.bash_profile wl,
+  # example: a drive it must never write to
+  #deny /mnt/games/** wl,
+
+  include if exists <local/mine.qbittorrent>
+}

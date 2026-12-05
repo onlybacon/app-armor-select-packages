@@ -1,0 +1,86 @@
+# /etc/apparmor.d/mine.nicotine — confine Nicotine+ (Soulseek client) (example profile)
+# Starts in COMPLAIN mode: nothing is blocked, anything outside these rules is
+# only logged ("apparmor=ALLOWED" in /var/log/audit/audit.log). After a week of
+# normal use, review the log, then:  sudo aa-enforce mine.nicotine
+# Own tweaks go in /etc/apparmor.d/local/mine.nicotine.
+# Nicotine+ is a Python script: the profile attaches to the script and runs the
+# Python interpreter inside it.
+abi <abi/4.0>,
+include <tunables/global>
+
+# EDIT THIS: Nicotine+'s download folder, incomplete-downloads folder and shared
+# folders. Several are separated by spaces; quote a path containing spaces.
+@{SOULSEEK_DIRS}=/srv/music "/srv/music incomplete"
+
+profile mine.nicotine /usr/bin/nicotine flags=(complain) {
+  include <abstractions/base>
+  include <abstractions/python>
+  include <abstractions/nameservice>
+  include <abstractions/ssl_certs>
+  include <abstractions/openssl>
+  include <abstractions/fonts>
+  include <abstractions/X>
+  include <abstractions/wayland>
+  include <abstractions/freedesktop.org>
+  include <abstractions/dbus-session-strict>
+  include <abstractions/mesa>
+  include <abstractions/dri-enumerate>
+  include <abstractions/user-tmp>
+
+  # --- network: internet + reading interface info (needed to bind to a VPN interface)
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+  network netlink raw,
+  network netlink dgram,
+
+  # --- the script, Python, GTK and system files (read only)
+  /usr/bin/nicotine r,
+  /usr/bin/python3* ix,
+  /usr/bin/python ix,
+  /usr/lib/** mr,
+  /usr/share/** r,
+  /etc/ r,
+  /etc/** r,
+  @{PROC}/@{pid}/** r,
+  @{PROC}/sys/** r,
+  @{sys}/class/net/ r,
+  @{sys}/devices/** r,
+  owner /dev/shm/* rwk,
+
+  # --- Nicotine+'s own settings, data, logs and received files
+  owner @{HOME}/.config/nicotine/ rw,
+  owner @{HOME}/.config/nicotine/** rwkl,
+  owner @{HOME}/.local/share/nicotine/ rw,
+  owner @{HOME}/.local/share/nicotine/** rwkl,
+  owner @{HOME}/.cache/nicotine/ rw,
+  owner @{HOME}/.cache/nicotine/** rwkl,
+  owner @{HOME}/.config/gtk-{3,4}.0/** r,
+  owner @{HOME}/.local/share/icons/** r,
+  owner @{HOME}/.icons/** r,
+  owner @{HOME}/.local/share/mime/** r,
+  owner @{HOME}/.local/share/recently-used.xbel* rw,
+
+  # --- downloads, incomplete downloads and shared folders (set @{SOULSEEK_DIRS} at the top)
+  @{SOULSEEK_DIRS}/ rw,
+  @{SOULSEEK_DIRS}/** rwkl,
+
+  # --- file dialogs may list folder names in home (names only, not contents)
+  owner @{HOME}/ r,
+  owner @{HOME}/*/ r,
+
+  # --- never, even if exploited
+  deny @{HOME}/.ssh/** rwklx,
+  deny @{HOME}/.gnupg/** rwklx,
+  deny @{HOME}/.local/bin/** wlx,
+  deny @{HOME}/.config/autostart/** wl,
+  deny @{HOME}/.config/systemd/** wl,
+  deny @{HOME}/.bashrc wl,
+  deny @{HOME}/.profile wl,
+  deny @{HOME}/.bash_profile wl,
+  # example: a drive it must never write to
+  #deny /mnt/games/** wl,
+
+  include if exists <local/mine.nicotine>
+}

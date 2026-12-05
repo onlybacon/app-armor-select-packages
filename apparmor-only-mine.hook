@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = etc/apparmor.d/*
+
+[Action]
+Description = Keeping only your own AppArmor profiles active...
+When = PostTransaction
+Exec = /usr/local/sbin/apparmor-only-mine
